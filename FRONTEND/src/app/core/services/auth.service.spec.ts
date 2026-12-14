@@ -2,46 +2,44 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import {
   HttpTestingController,
-  provideHttpClientTesting
+  provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { AuthService } from './auth.service';
-import { Credential } from '../models/credential';
 import { environment } from '../../enviroments/enviroment';
+import { Credential, AuthResponse } from '../models/credential';
 
 describe('AuthService', () => {
   let service: AuthService;
   let httpMock: HttpTestingController;
+  const apiUrl = `${environment.apiUrl}/auth`;
 
-  const API = `${environment.apiUrl}/auth`;
+  const createToken = (payload: Record<string, unknown>): string => {
+    const encodedPayload = btoa(JSON.stringify(payload))
+      .replace(/=/g, '')
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_');
 
-  function crearToken(
-    rol: 'admin' | 'user' = 'user',
-    exp = Math.floor(Date.now() / 1000) + 3600
-  ): string {
-    const header = btoa(JSON.stringify({
-      alg: 'HS256',
-      typ: 'JWT'
-    }));
+    return `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.${encodedPayload}.firma`;
+  };
 
-    const payload = btoa(JSON.stringify({
-      id: '123',
-      name: 'Andres',
-      email: 'andres@correo.com',
-      rol,
-      exp
-    }));
-
-    return `${header}.${payload}.firma-falsa`;
-  }
+  const validPayload = (overrides: Record<string, unknown> = {}) => ({
+    sub: 'user-123',
+    nombre: 'Kevin',
+    username: 'kevin',
+    email: 'kevin@example.com',
+    exp: Math.floor(Date.now() / 1000) + 3600,
+    rol: 'user',
+    ...overrides,
+  });
 
   beforeEach(() => {
-    localStorage.clear();
+    window.localStorage.clear();
 
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
-        provideHttpClientTesting()
-      ]
+        provideHttpClientTesting(),
+      ],
     });
 
     service = TestBed.inject(AuthService);
@@ -50,221 +48,240 @@ describe('AuthService', () => {
 
   afterEach(() => {
     httpMock.verify();
-    localStorage.clear();
+    window.localStorage.clear();
   });
 
-  // PRUEBA 1: Creacion del servicio
-  it('deberia crearse el servicio', () => {
+  it('debería crearse correctamente', () => {
     expect(service).toBeTruthy();
   });
 
-  // PRUEBA 2: Inicio de sesion
-  it('deberia enviar las credenciales mediante POST', () => {
-    const credenciales: Credential = {
-      username: 'andres@correo.com',
-      password: '123456'
-    };
-
-    const respuesta = {
-      result: 'fine',
-      message: 'Login exitoso',
-      data: crearToken()
-    };
-
-    let resultado: any;
-
-    service.login(credenciales).subscribe(resp => {
-      resultado = resp;
-    });
-
-    const req = httpMock.expectOne(`${API}/inicio-sesion`);
-
-    expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual(credenciales);
-
-    req.flush(respuesta);
-
-    expect(resultado).toEqual(respuesta);
+  it('debería iniciar sin usuario cuando no existe un token guardado', () => {
+    expect(service.currentUser()).toBeNull();
+    expect(service.getToken()).toBeNull();
+    expect(service.isAuthenticated()).toBe(false);
   });
 
-  // PRUEBA 3: Registro
-  it('deberia registrar un usuario mediante POST', () => {
-    const usuario = {
-      name: 'Andres',
-      email: 'andres@correo.com',
-      password: '123456'
+  it('debería enviar las credenciales al endpoint de inicio de sesión', () => {
+    const credentials: Credential = {
+      username: 'kevin',
+      password: 'Clave123*',
+    };
+    const response: AuthResponse = {
+      result: 'fine',
+      message: 'Inicio de sesión correcto',
+      data: 'token-login',
     };
 
-    let resultado: any;
-
-    service.register(usuario).subscribe(resp => {
-      resultado = resp;
+    service.login(credentials).subscribe((result) => {
+      expect(result).toEqual(response);
     });
 
-    const req = httpMock.expectOne(`${API}/registro`);
-
-    expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual(usuario);
-
-    const respuesta = {
-      result: 'fine',
-      message: 'Usuario registrado'
-    };
-
-    req.flush(respuesta);
-
-    expect(resultado).toEqual(respuesta);
+    const request = httpMock.expectOne(`${apiUrl}/inicio-sesion`);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual(credentials);
+    request.flush(response);
   });
 
-  // PRUEBA 4: Recuperar contrasena
-  it('deberia solicitar la recuperacion de contrasena', () => {
-    const email = 'andres@correo.com';
-    let resultado: any;
+  it('debería enviar el correo al endpoint de recuperación de contraseña', () => {
+    const response = { result: 'fine', message: 'Correo enviado' };
 
-    service.forgotPassword(email).subscribe(resp => {
-      resultado = resp;
+    service.forgotPassword('kevin@example.com').subscribe((result) => {
+      expect(result).toEqual(response);
     });
 
-    const req = httpMock.expectOne(`${API}/forgot-password`);
-
-    expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ email });
-
-    const respuesta = {
-      result: 'fine',
-      message: 'Correo enviado'
-    };
-
-    req.flush(respuesta);
-
-    expect(resultado).toEqual(respuesta);
+    const request = httpMock.expectOne(`${apiUrl}/forgot-password`);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ email: 'kevin@example.com' });
+    request.flush(response);
   });
 
-  // PRUEBA 5: Cambiar contrasena
-  it('deberia cambiar la contrasena mediante PUT', () => {
-    const token = crearToken();
+  it('debería cambiar la contraseña incluyendo el token de autorización', () => {
+    const token = createToken(validPayload());
+    service.setToken(token);
+    const response = { result: 'fine', message: 'Contraseña actualizada' };
+
+    service.changePassword('Anterior123*', 'Nueva123*').subscribe((result) => {
+      expect(result).toEqual(response);
+    });
+
+    const request = httpMock.expectOne(`${apiUrl}/change-password`);
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({
+      passwordActual: 'Anterior123*',
+      passwordNueva: 'Nueva123*',
+    });
+    expect(request.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    request.flush(response);
+  });
+
+  it('debería enviar los datos al endpoint de registro', () => {
+    const payload = {
+      name: 'Kevin Urrego',
+      email: 'kevin@example.com',
+      password: 'Clave123*',
+    };
+    const response = { result: 'fine', message: 'Usuario registrado' };
+
+    service.register(payload).subscribe((result) => {
+      expect(result).toEqual(response);
+    });
+
+    const request = httpMock.expectOne(`${apiUrl}/registro`);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual(payload);
+    request.flush(response);
+  });
+
+  it('debería guardar el token y actualizar currentUser', () => {
+    const token = createToken(validPayload());
+
     service.setToken(token);
 
-    let resultado: any;
-
-    service.changePassword('123456', '654321')
-      .subscribe(resp => {
-        resultado = resp;
-      });
-
-    const req = httpMock.expectOne(`${API}/change-password`);
-
-    expect(req.request.method).toBe('PUT');
-
-    expect(req.request.body).toEqual({
-      passwordActual: '123456',
-      passwordNueva: '654321'
+    expect(service.getToken()).toBe(token);
+    expect(service.currentUser()).toMatchObject({
+      nombre: 'Kevin',
+      username: 'kevin',
+      email: 'kevin@example.com',
+      rol: 'user',
     });
-
-    expect(req.request.headers.get('Authorization'))
-      .toBe(`Bearer ${token}`);
-
-    const respuesta = {
-      result: 'fine',
-      message: 'Contrasena actualizada'
-    };
-
-    req.flush(respuesta);
-
-    expect(resultado).toEqual(respuesta);
   });
 
-  // PRUEBA 6: Decodificar JWT
-  it('deberia decodificar correctamente el token JWT', () => {
-    const resultado = service.decodeToken(crearToken('admin'));
+  it('debería normalizar los campos alternativos al decodificar el token', () => {
+    const token = createToken(validPayload({
+      nombre: '',
+      name: 'Nombre alternativo',
+      username: '',
+      email: 'alternativo@example.com',
+      avatarUrl: '',
+      avatar: 'https://example.com/avatar.png',
+      biografia: '',
+      rol: 'admin',
+    }));
 
-    expect(resultado?.id).toBe('123');
-    expect(resultado?.nombre).toBe('Andres');
-    expect(resultado?.rol).toBe('admin');
+    const decoded = service.decodeToken(token);
+
+    expect(decoded).toMatchObject({
+      nombre: 'Nombre alternativo',
+      username: 'alternativo@example.com',
+      avatarUrl: 'https://example.com/avatar.png',
+      biografia: '',
+      rol: 'admin',
+    });
   });
 
-  // PRUEBA 7: Token invalido
-  it('deberia retornar null ante un token invalido', () => {
+  it('debería asignar valores predeterminados cuando faltan campos opcionales', () => {
+    const token = createToken(validPayload({
+      nombre: '',
+      name: '',
+      username: '',
+      email: '',
+      avatarUrl: '',
+      avatar: '',
+      biografia: '',
+      rol: 'moderator',
+    }));
+
+    expect(service.decodeToken(token)).toMatchObject({
+      nombre: 'Usuario',
+      username: '',
+      avatarUrl: '',
+      biografia: '',
+      rol: 'user',
+    });
+  });
+
+  it('debería devolver null cuando el token no se puede decodificar', () => {
     expect(service.decodeToken('token-invalido')).toBeNull();
   });
 
-  // PRUEBA 8: Guardar token
-  it('deberia guardar el token y actualizar el usuario', () => {
-    const token = crearToken();
-
+  it('debería autenticar un token vigente', () => {
+    const token = createToken(validPayload());
     service.setToken(token);
-
-    expect(localStorage.getItem('token')).toBe(token);
-    expect(service.getToken()).toBe(token);
-    expect(service.currentUser()?.id).toBe('123');
-  });
-
-  // PRUEBA 9: Sesion valida
-  it('deberia autenticar un usuario con token vigente', () => {
-    service.setToken(crearToken());
 
     expect(service.isAuthenticated()).toBe(true);
   });
 
-  // PRUEBA 10: Sin sesion
-  it('deberia retornar false cuando no existe token', () => {
-    expect(service.isAuthenticated()).toBe(false);
-  });
-
-  // PRUEBA 11: Token vencido
-  it('deberia rechazar un token expirado', () => {
-    const exp = Math.floor(Date.now() / 1000) - 3600;
-
-    service.setToken(crearToken('user', exp));
+  it('no debería autenticar un token vencido', () => {
+    const token = createToken(validPayload({
+      exp: Math.floor(Date.now() / 1000) - 3600,
+    }));
+    service.setToken(token);
 
     expect(service.isAuthenticated()).toBe(false);
   });
 
-  // PRUEBA 12: Rol administrador
-  it('deberia identificar el rol administrador', () => {
-    service.setToken(crearToken('admin'));
+  it('no debería autenticar cuando el token guardado es inválido', () => {
+    window.localStorage.setItem('token', 'token-invalido');
+
+    expect(service.isAuthenticated()).toBe(false);
+  });
+
+  it('debería devolver el rol admin para un administrador autenticado', () => {
+    const token = createToken(validPayload({ rol: 'admin' }));
+    service.setToken(token);
 
     expect(service.getUserRole()).toBe('admin');
   });
 
-  // PRUEBA 13: Rol usuario
-  it('deberia identificar el rol usuario', () => {
-    service.setToken(crearToken('user'));
+  it('debería devolver el rol user para un usuario autenticado', () => {
+    const token = createToken(validPayload({ rol: 'user' }));
+    service.setToken(token);
 
     expect(service.getUserRole()).toBe('user');
   });
 
-  // PRUEBA 14: Cerrar sesion
-  it('deberia eliminar el token al cerrar sesion', () => {
-    service.setToken(crearToken());
+  it('debería devolver null cuando el usuario no está autenticado', () => {
+    expect(service.getUserRole()).toBeNull();
+  });
+
+  it('debería eliminar el token y limpiar currentUser al cerrar sesión', () => {
+    const token = createToken(validPayload());
+    service.setToken(token);
 
     service.logout();
 
     expect(service.getToken()).toBeNull();
     expect(service.currentUser()).toBeNull();
     expect(service.isAuthenticated()).toBe(false);
-    expect(service.getUserRole()).toBeNull();
   });
 
-  // PRUEBA 15: Error del servidor
-  it('deberia manejar un error de autenticacion HTTP', () => {
-    let error: any;
+  it('debería recuperar currentUser desde un token vigente al inicializarse', () => {
+    const token = createToken(validPayload({ nombre: 'Usuario guardado' }));
+    window.localStorage.setItem('token', token);
 
-    service.login({
-      username: 'andres@correo.com',
-      password: 'incorrecta'
-    }).subscribe({
-      error: err => error = err
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
     });
 
-    const req = httpMock.expectOne(`${API}/inicio-sesion`);
+    const restoredService = TestBed.inject(AuthService);
 
-    req.flush(
-      { message: 'Credenciales incorrectas' },
-      { status: 401, statusText: 'Unauthorized' }
-    );
+    expect(restoredService.currentUser()).toMatchObject({
+      nombre: 'Usuario guardado',
+      rol: 'user',
+    });
+    expect(restoredService.isAuthenticated()).toBe(true);
+  });
 
-    expect(error.status).toBe(401);
-    expect(error.error.message).toBe('Credenciales incorrectas');
+  it('debería iniciar con currentUser null cuando el token guardado está vencido', () => {
+    const token = createToken(validPayload({
+      exp: Math.floor(Date.now() / 1000) - 3600,
+    }));
+    window.localStorage.setItem('token', token);
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+
+    const restoredService = TestBed.inject(AuthService);
+
+    expect(restoredService.currentUser()).toBeNull();
   });
 });

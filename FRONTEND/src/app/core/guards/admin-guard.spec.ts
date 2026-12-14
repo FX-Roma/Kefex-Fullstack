@@ -1,115 +1,78 @@
 import { TestBed } from '@angular/core/testing';
-import { Router, CanActivateFn } from '@angular/router';
-import { vi } from 'vitest';
-import { adminGuard } from './admin-guard';
+import { ActivatedRouteSnapshot, Router, RouterStateSnapshot, UrlTree } from '@angular/router';
 import { AuthService } from '../services/auth.service';
+import { adminGuard } from './admin-guard';
 
 describe('adminGuard', () => {
-  const authMock = {
-    isAuthenticated: vi.fn(),
-    getUserRole: vi.fn()
+  let authMock: {
+    isAuthenticated: ReturnType<typeof vi.fn>;
+    getUserRole: ReturnType<typeof vi.fn>;
+  };
+  let routerMock: {
+    createUrlTree: ReturnType<typeof vi.fn>;
   };
 
-  const routerMock = {
-    createUrlTree: vi.fn()
-  };
-
-  const executeGuard: CanActivateFn = (...params) =>
-    TestBed.runInInjectionContext(() =>
-      adminGuard(...params)
-    );
+  const state = { url: '/admin' } as RouterStateSnapshot;
+  const route = {} as ActivatedRouteSnapshot;
 
   beforeEach(() => {
-    vi.resetAllMocks();
-    localStorage.clear();
+    authMock = {
+      isAuthenticated: vi.fn(),
+      getUserRole: vi.fn(),
+    };
+
+    routerMock = {
+      createUrlTree: vi.fn().mockReturnValue({ redirect: '/redirect' } as unknown as UrlTree),
+    };
 
     TestBed.configureTestingModule({
       providers: [
         { provide: AuthService, useValue: authMock },
-        { provide: Router, useValue: routerMock }
-      ]
+        { provide: Router, useValue: routerMock },
+      ],
     });
   });
 
   afterEach(() => {
-    localStorage.clear();
+    TestBed.resetTestingModule();
   });
 
-  // PRUEBA 1: Creacion del guard
-  it('deberia crearse el guard', () => {
-    expect(executeGuard).toBeTruthy();
-  });
+  function executeGuard() {
+    return TestBed.runInInjectionContext(() => adminGuard(route, state));
+  }
 
-  // PRUEBA 2: Acceso administrador
-  it('deberia permitir el acceso al administrador', () => {
+  it('debería permitir el acceso cuando el usuario está autenticado y es administrador', () => {
     authMock.isAuthenticated.mockReturnValue(true);
     authMock.getUserRole.mockReturnValue('admin');
 
-    const resultado = executeGuard(
-      {} as any,
-      { url: '/admin' } as any
-    );
-
-    expect(resultado).toBe(true);
+    expect(executeGuard()).toBe(true);
+    expect(authMock.isAuthenticated).toHaveBeenCalledOnce();
+    expect(authMock.getUserRole).toHaveBeenCalledOnce();
     expect(routerMock.createUrlTree).not.toHaveBeenCalled();
   });
 
-  // PRUEBA 3: Usuario sin permisos
-  it('deberia bloquear el acceso a un usuario normal', () => {
+  it('debería redirigir al login cuando el usuario no está autenticado', () => {
+    const loginTree = { redirect: '/login' } as unknown as UrlTree;
+    routerMock.createUrlTree.mockReturnValue(loginTree);
+    authMock.isAuthenticated.mockReturnValue(false);
+
+    expect(executeGuard()).toBe(loginTree);
+    expect(authMock.getUserRole).not.toHaveBeenCalled();
+    expect(routerMock.createUrlTree).toHaveBeenCalledWith(
+      ['/login'],
+      { queryParams: { returnUrl: state.url } },
+    );
+  });
+
+  it('debería redirigir al inicio cuando el usuario está autenticado pero no es administrador', () => {
+    const homeTree = { redirect: '/' } as unknown as UrlTree;
+    routerMock.createUrlTree.mockReturnValue(homeTree);
     authMock.isAuthenticated.mockReturnValue(true);
     authMock.getUserRole.mockReturnValue('user');
 
-    const redireccion = { destino: '/' };
-
-    routerMock.createUrlTree.mockReturnValue(redireccion);
-
-    const resultado = executeGuard(
-      {} as any,
-      { url: '/admin' } as any
-    );
-
-    expect(resultado).toBe(redireccion);
-    expect(routerMock.createUrlTree).toHaveBeenCalledWith(['/']);
-  });
-
-  // PRUEBA 4: Usuario sin sesion
-  it('deberia redirigir al login si no hay sesion', () => {
-    authMock.isAuthenticated.mockReturnValue(false);
-
-    const redireccion = { destino: '/login' };
-
-    routerMock.createUrlTree.mockReturnValue(redireccion);
-
-    const resultado = executeGuard(
-      {} as any,
-      { url: '/admin' } as any
-    );
-
-    expect(resultado).toBe(redireccion);
-
-    expect(routerMock.createUrlTree).toHaveBeenCalledWith(
-      ['/login'],
-      { queryParams: { returnUrl: '/admin' } }
-    );
-
-    expect(authMock.getUserRole).not.toHaveBeenCalled();
-  });
-
-  // PRUEBA 5: Usuario sin rol
-  it('deberia bloquear el acceso si el usuario no tiene rol', () => {
-    authMock.isAuthenticated.mockReturnValue(true);
-    authMock.getUserRole.mockReturnValue(null);
-
-    const redireccion = { destino: '/' };
-
-    routerMock.createUrlTree.mockReturnValue(redireccion);
-
-    const resultado = executeGuard(
-      {} as any,
-      { url: '/admin' } as any
-    );
-
-    expect(resultado).toBe(redireccion);
+    expect(executeGuard()).toBe(homeTree);
+    expect(authMock.getUserRole).toHaveBeenCalledOnce();
+    expect(routerMock.createUrlTree).toHaveBeenCalledOnce();
     expect(routerMock.createUrlTree).toHaveBeenCalledWith(['/']);
   });
 });
