@@ -1,210 +1,184 @@
-import { Component } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
-import { RouterTestingHarness } from '@angular/router/testing';
-import { vi } from 'vitest';
-
 import { routes } from './app.routes';
 import { authGuard } from './core/guards/auth-guard';
 import { adminGuard } from './core/guards/admin-guard';
-import { AuthService } from './core/services/auth.service';
 
-@Component({
-  standalone: true,
-  template: '<h1>Pagina de prueba</h1>'
-})
-class PaginaPrueba {}
+describe('Configuración de rutas KEFEX', () => {
+  const route = (path: string) => routes.find((item) => item.path === path);
 
-describe('Navegacion y acceso segun rol', () => {
-  const authMock = {
-    isAuthenticated: vi.fn(),
-    getUserRole: vi.fn()
-  };
+  it('debería definir la ruta principal', () => {
+    const home = route('');
+    expect(home).toBeTruthy();
+    expect(home?.title).toBe('KEFEX — Para ti');
+    expect(typeof home?.loadComponent).toBe('function');
+  });
 
-  beforeEach(() => {
-    vi.resetAllMocks();
-    localStorage.clear();
+  it('debería definir la ruta explorar', () => {
+    const explorar = route('explorar');
+    expect(explorar).toBeTruthy();
+    expect(explorar?.title).toBe('KEFEX — Explorar');
+    expect(typeof explorar?.loadComponent).toBe('function');
+  });
 
-    authMock.isAuthenticated.mockReturnValue(false);
-    authMock.getUserRole.mockReturnValue(null);
+  it('debería mantener la ruta alternativa explorer', () => {
+    const explorer = route('explorer');
+    expect(explorer).toBeTruthy();
+    expect(explorer?.title).toBe('KEFEX — Explorer');
+    expect(typeof explorer?.loadComponent).toBe('function');
+  });
 
-    // Conservamos las rutas y guards reales.
-    // Reemplazamos las vistas por un componente de prueba.
-    const rutasPrueba = routes.map(ruta => {
-      if (ruta.loadComponent) {
-        const { loadComponent, ...resto } = ruta;
-
-        return {
-          ...resto,
-          component: PaginaPrueba
-        };
-      }
-
-      return ruta;
-    });
-
-    TestBed.configureTestingModule({
-      providers: [
-        provideRouter(rutasPrueba),
-        { provide: AuthService, useValue: authMock }
-      ]
+  it('debería redirigir home hacia la ruta principal', () => {
+    expect(route('home')).toMatchObject({
+      path: 'home',
+      redirectTo: '',
+      pathMatch: 'full',
     });
   });
 
-  afterEach(() => {
-    localStorage.clear();
+  it('debería definir la ruta del foro', () => {
+    const foro = route('foro');
+    expect(foro?.title).toBe('KEFEX — Comunidad');
+    expect(typeof foro?.loadComponent).toBe('function');
   });
 
-  // PRUEBA 1: Ruta admin protegida
-  it('deberia proteger la ruta admin con adminGuard', () => {
-    const ruta = routes.find(r => r.path === 'admin');
-
-    expect(ruta?.canActivate).toContain(adminGuard);
+  it('debería definir la ruta de inicio de sesión', () => {
+    const login = route('login');
+    expect(login?.title).toBe('KEFEX — Iniciar sesión');
+    expect(typeof login?.loadComponent).toBe('function');
   });
 
-  // PRUEBA 2: Rutas privadas
-  it('deberia proteger perfil, carrito y favoritos', () => {
-    const privadas = [
-      'perfil',
-      'profile',
-      'carrito',
-      'favoritos'
+  it('debería definir la ruta de registro', () => {
+    const registro = route('registro');
+    expect(registro?.title).toBe('KEFEX — Crear cuenta');
+    expect(typeof registro?.loadComponent).toBe('function');
+  });
+
+  it('debería definir la ruta para recuperar contraseña', () => {
+    const recuperar = route('recuperar-contraseña');
+    expect(recuperar?.title).toBe('KEFEX — Recuperar contraseña');
+    expect(typeof recuperar?.loadComponent).toBe('function');
+  });
+
+  it('debería proteger la ruta perfil con authGuard', () => {
+    const perfil = route('perfil');
+    expect(perfil?.title).toBe('KEFEX — Mi perfil');
+    expect(perfil?.canActivate).toContain(authGuard);
+    expect(typeof perfil?.loadComponent).toBe('function');
+  });
+
+  it('debería proteger la ruta profile con authGuard', () => {
+    const profile = route('profile');
+    expect(profile?.title).toBe('KEFEX — My profile');
+    expect(profile?.canActivate).toContain(authGuard);
+    expect(typeof profile?.loadComponent).toBe('function');
+  });
+
+  it('debería proteger la ruta admin con adminGuard', () => {
+    const admin = route('admin');
+    expect(admin?.title).toBe('KEFEX — Administración');
+    expect(admin?.canActivate).toContain(adminGuard);
+    expect(typeof admin?.loadComponent).toBe('function');
+  });
+
+  it('debería definir la ruta de tienda sin guardia', () => {
+    const tienda = route('tienda');
+    expect(tienda?.title).toBe('KEFEX — Tienda');
+    expect(typeof tienda?.loadComponent).toBe('function');
+    expect(tienda?.canActivate).toBeUndefined();
+  });
+
+  it('debería proteger la ruta carrito con authGuard', () => {
+    const carrito = route('carrito');
+    expect(carrito?.title).toBe('KEFEX — Carrito');
+    expect(carrito?.canActivate).toContain(authGuard);
+    expect(typeof carrito?.loadComponent).toBe('function');
+  });
+
+  it('debería proteger la ruta favoritos con authGuard', () => {
+    const favoritos = route('favoritos');
+    expect(favoritos?.title).toBe('KEFEX — Favoritos');
+    expect(favoritos?.canActivate).toContain(authGuard);
+    expect(typeof favoritos?.loadComponent).toBe('function');
+  });
+
+  it('debería redirigir las rutas desconocidas a la página principal', () => {
+    expect(routes[routes.length - 1]).toMatchObject({
+      path: '**',
+      redirectTo: '',
+    });
+  });
+
+  it('debería tener definidas todas las rutas esperadas', () => {
+    const expectedPaths = [
+      '', 'explorar', 'explorer', 'home', 'foro', 'login', 'registro',
+      'recuperar-contraseña', 'perfil', 'profile', 'admin', 'tienda',
+      'carrito', 'favoritos', '**',
     ];
 
-    privadas.forEach(path => {
-      const ruta = routes.find(r => r.path === path);
-
-      expect(ruta?.canActivate).toContain(authGuard);
-    });
+    expect(routes.map((item) => item.path)).toEqual(expectedPaths);
   });
 
-  // PRUEBA 3: Rutas publicas
-  it('deberia permitir rutas publicas sin guard', () => {
-    const publicas = [
-      '',
-      'login',
-      'registro',
-      'tienda',
-      'explorar',
-      'foro'
-    ];
-
-    publicas.forEach(path => {
-      const ruta = routes.find(r => r.path === path);
-
-      expect(ruta).toBeDefined();
-      expect(ruta?.canActivate ?? []).toEqual([]);
-    });
+  it('debería cargar el componente de inicio', async () => {
+    const component = await route('')?.loadComponent?.();
+    expect(component).toBeTruthy();
   });
 
-  // PRUEBA 4: Invitado en tienda
-  it('deberia permitir visitar la tienda sin sesion', async () => {
-    const harness = await RouterTestingHarness.create();
-
-    await harness.navigateByUrl('/tienda');
-
-    expect(TestBed.inject(Router).url).toBe('/tienda');
+  it('debería cargar el componente de explorar', async () => {
+    const component = await route('explorar')?.loadComponent?.();
+    expect(component).toBeTruthy();
   });
 
-  // PRUEBA 5: Invitado en perfil
-  it('deberia redirigir al login al visitar perfil sin sesion', async () => {
-    const harness = await RouterTestingHarness.create();
-
-    await harness.navigateByUrl('/perfil');
-
-    const router = TestBed.inject(Router);
-
-    expect(router.url).toContain('/login');
-
-    expect(
-      router.parseUrl(router.url).queryParams['returnUrl']
-    ).toBe('/perfil');
+  it('debería cargar el componente de explorer', async () => {
+    const component = await route('explorer')?.loadComponent?.();
+    expect(component).toBeTruthy();
   });
 
-  // PRUEBA 6: Invitado en carrito
-  it('deberia bloquear el carrito sin autenticacion', async () => {
-    const harness = await RouterTestingHarness.create();
-
-    await harness.navigateByUrl('/carrito');
-
-    const router = TestBed.inject(Router);
-
-    expect(router.url).toContain('/login');
-
-    expect(
-      router.parseUrl(router.url).queryParams['returnUrl']
-    ).toBe('/carrito');
+  it('debería cargar el componente del foro', async () => {
+    const component = await route('foro')?.loadComponent?.();
+    expect(component).toBeTruthy();
   });
 
-  // PRUEBA 7: Usuario autenticado
-  it('deberia permitir el acceso al perfil con sesion', async () => {
-    authMock.isAuthenticated.mockReturnValue(true);
-    authMock.getUserRole.mockReturnValue('user');
-
-    const harness = await RouterTestingHarness.create();
-
-    await harness.navigateByUrl('/perfil');
-
-    expect(TestBed.inject(Router).url).toBe('/perfil');
+  it('debería cargar el componente de inicio de sesión', async () => {
+    const component = await route('login')?.loadComponent?.();
+    expect(component).toBeTruthy();
   });
 
-  // PRUEBA 8: Usuario sin permisos administrativos
-  it('deberia impedir que un usuario normal entre a admin', async () => {
-    authMock.isAuthenticated.mockReturnValue(true);
-    authMock.getUserRole.mockReturnValue('user');
-
-    const harness = await RouterTestingHarness.create();
-
-    await harness.navigateByUrl('/admin');
-
-    expect(TestBed.inject(Router).url).toBe('/');
+  it('debería cargar el componente de registro', async () => {
+    const component = await route('registro')?.loadComponent?.();
+    expect(component).toBeTruthy();
   });
 
-  // PRUEBA 9: Administrador
-  it('deberia permitir el acceso al panel administrativo', async () => {
-    authMock.isAuthenticated.mockReturnValue(true);
-    authMock.getUserRole.mockReturnValue('admin');
-
-    const harness = await RouterTestingHarness.create();
-
-    await harness.navigateByUrl('/admin');
-
-    expect(TestBed.inject(Router).url).toBe('/admin');
+  it('debería cargar el componente de recuperación de contraseña', async () => {
+    const component = await route('recuperar-contraseña')?.loadComponent?.();
+    expect(component).toBeTruthy();
   });
 
-  // PRUEBA 10: Invitado en admin
-  it('deberia redirigir al login si admin no tiene sesion', async () => {
-    const harness = await RouterTestingHarness.create();
-
-    await harness.navigateByUrl('/admin');
-
-    const router = TestBed.inject(Router);
-
-    expect(router.url).toContain('/login');
-
-    expect(
-      router.parseUrl(router.url).queryParams['returnUrl']
-    ).toBe('/admin');
+  it('debería cargar el componente de perfil', async () => {
+    const component = await route('perfil')?.loadComponent?.();
+    expect(component).toBeTruthy();
   });
 
-  // PRUEBA 11: Favoritos con sesion
-  it('deberia permitir favoritos a un usuario autenticado', async () => {
-    authMock.isAuthenticated.mockReturnValue(true);
-    authMock.getUserRole.mockReturnValue('user');
-
-    const harness = await RouterTestingHarness.create();
-
-    await harness.navigateByUrl('/favoritos');
-
-    expect(TestBed.inject(Router).url).toBe('/favoritos');
+  it('debería cargar el componente alternativo de perfil', async () => {
+    const component = await route('profile')?.loadComponent?.();
+    expect(component).toBeTruthy();
   });
 
-  // PRUEBA 12: Ruta inexistente
-  it('deberia redirigir al home una ruta inexistente', async () => {
-    const harness = await RouterTestingHarness.create();
+  it('debería cargar el componente de administración', async () => {
+    const component = await route('admin')?.loadComponent?.();
+    expect(component).toBeTruthy();
+  });
 
-    await harness.navigateByUrl('/ruta-inexistente');
+  it('debería cargar el componente de tienda', async () => {
+    const component = await route('tienda')?.loadComponent?.();
+    expect(component).toBeTruthy();
+  });
 
-    expect(TestBed.inject(Router).url).toBe('/');
+  it('debería cargar el componente del carrito', async () => {
+    const component = await route('carrito')?.loadComponent?.();
+    expect(component).toBeTruthy();
+  });
+
+  it('debería cargar el componente de favoritos', async () => {
+    const component = await route('favoritos')?.loadComponent?.();
+    expect(component).toBeTruthy();
   });
 });

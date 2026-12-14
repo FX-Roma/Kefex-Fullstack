@@ -1,3 +1,4 @@
+
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { PublicationCardComponent } from './publication-card';
@@ -42,7 +43,7 @@ describe('PublicationCardComponent', () => {
     fixture.detectChanges();
   });
 
-  // PRUEBA 1: Creacion
+  // PRUEBA 1: Creación
   it('deberia crear la tarjeta de publicacion', () => {
     expect(component).toBeTruthy();
   });
@@ -52,7 +53,7 @@ describe('PublicationCardComponent', () => {
     expect(component.publication()).toEqual(publicacion);
   });
 
-  // PRUEBA 3: Mostrar titulo
+  // PRUEBA 3: Mostrar título
   it('deberia mostrar el titulo de la publicacion', () => {
     const html = fixture.nativeElement as HTMLElement;
 
@@ -60,7 +61,7 @@ describe('PublicationCardComponent', () => {
       .toBe('Proyecto KEFEX');
   });
 
-  // PRUEBA 4: Mostrar descripcion
+  // PRUEBA 4: Mostrar descripción
   it('deberia mostrar la descripcion', () => {
     const html = fixture.nativeElement as HTMLElement;
 
@@ -76,7 +77,7 @@ describe('PublicationCardComponent', () => {
     expect(html.textContent).toContain('@andres');
   });
 
-  // PRUEBA 6: Mostrar categoria
+  // PRUEBA 6: Mostrar categoría
   it('deberia mostrar la categoria de la publicacion', () => {
     const html = fixture.nativeElement as HTMLElement;
 
@@ -102,7 +103,7 @@ describe('PublicationCardComponent', () => {
       .toBe(publicacion.imagenUrl);
   });
 
-  // PRUEBA 9: Publicacion sin imagen
+  // PRUEBA 9: Publicación sin imagen
   it('no deberia renderizar imagen si no existe', () => {
     fixture.componentRef.setInput('publication', {
       ...publicacion,
@@ -150,5 +151,13 @@ describe('PublicationCardComponent', () => {
     const html = fixture.nativeElement as HTMLElement;
 
     expect(html.textContent).toContain('Comunidad KEFEX');
+  });
+
+  // PRUEBA 12: Texto alternativo del avatar
+  it('deberia mostrar el texto alternativo del avatar del autor', () => {
+    const html = fixture.nativeElement as HTMLElement;
+    const imagen = html.querySelector('.author img');
+
+    expect(imagen?.getAttribute('alt')).toBe('Avatar de Andres');
   });
 });

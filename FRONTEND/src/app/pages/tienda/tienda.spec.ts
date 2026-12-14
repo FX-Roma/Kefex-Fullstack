@@ -29,7 +29,8 @@ describe('TiendaComponent', () => {
       nombre: 'Camiseta KEFEX',
       descripcion: 'Camiseta de prueba',
       precio: 50000,
-      categoria: 'Moda'
+      categoria: 'Moda',
+      imagen: 'https://example.com/camiseta.jpg'
     },
     {
       _id: '2',
@@ -40,17 +41,19 @@ describe('TiendaComponent', () => {
     }
   ];
 
-  function responderCatalogo() {
+  function responderCatalogo(datos: any = productos): void {
     const req = httpMock.expectOne(`${API}/productos`);
-
     expect(req.request.method).toBe('GET');
+    req.flush(datos);
+    fixture.detectChanges();
+  }
 
-    req.flush(productos);
+  function obtenerBotonAgregar(indice = 0): HTMLButtonElement {
+    return fixture.nativeElement.querySelectorAll('.product-buy button')[indice] as HTMLButtonElement;
   }
 
   beforeEach(async () => {
     vi.resetAllMocks();
-
     authMock.isAuthenticated.mockReturnValue(true);
 
     await TestBed.configureTestingModule({
@@ -65,9 +68,7 @@ describe('TiendaComponent', () => {
 
     httpMock = TestBed.inject(HttpTestingController);
     router = TestBed.inject(Router);
-
-    vi.spyOn(router, 'navigate')
-      .mockResolvedValue(true);
+    vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
     fixture = TestBed.createComponent(TiendaComponent);
     component = fixture.componentInstance;
@@ -78,178 +79,242 @@ describe('TiendaComponent', () => {
     vi.restoreAllMocks();
   });
 
-  // PRUEBA 1: Creacion
   it('deberia crear el componente tienda', () => {
     responderCatalogo();
-
     expect(component).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.store-page')).toBeTruthy();
   });
 
-  // PRUEBA 2: Estado de carga
+  it('deberia mostrar el encabezado y el enlace al carrito', () => {
+    responderCatalogo();
+
+    const html: HTMLElement = fixture.nativeElement;
+    expect(html.querySelector('.page-heading h1')?.textContent).toContain('La tienda');
+    expect(html.querySelector('.eyebrow')?.textContent).toContain('Marketplace');
+    expect(html.querySelector('.page-heading p')?.textContent)
+      .toContain('Explora productos y toma decisiones');
+    expect(html.querySelector('a[routerLink="/carrito"]')?.textContent)
+      .toContain('Ver carrito');
+  });
+
   it('deberia controlar el estado de carga del catalogo', () => {
+    fixture.detectChanges();
     expect(component.loading()).toBe(true);
+    expect(fixture.nativeElement.querySelector('.empty-state')?.textContent)
+      .toContain('Cargando catálogo');
 
     responderCatalogo();
 
     expect(component.loading()).toBe(false);
+    expect(fixture.nativeElement.querySelector('.empty-state')).toBeNull();
   });
 
-  // PRUEBA 3: Cargar productos
-  it('deberia cargar todos los productos', () => {
+  it('deberia cargar todos los productos y mostrarlos en tarjetas', () => {
     responderCatalogo();
 
     expect(component.products()).toEqual(productos);
     expect(component.products().length).toBe(2);
     expect(component.apiAvailable()).toBe(true);
+    expect(fixture.nativeElement.querySelectorAll('.product-card').length).toBe(2);
+    expect(fixture.nativeElement.textContent).toContain('Camiseta KEFEX');
+    expect(fixture.nativeElement.textContent).toContain('Teclado Gamer');
+    expect(fixture.nativeElement.textContent).toContain('COMMUNITY VERIFIED');
   });
 
-  // PRUEBA 4: Respuesta con objeto
   it('deberia aceptar una respuesta con la propiedad productos', () => {
-    httpMock.expectOne(`${API}/productos`)
-      .flush({ productos });
+    httpMock.expectOne(`${API}/productos`).flush({ productos });
+    fixture.detectChanges();
 
     expect(component.products()).toEqual(productos);
+    expect(fixture.nativeElement.querySelectorAll('.product-card').length).toBe(2);
   });
 
-  // PRUEBA 5: Catalogo vacio
-  it('deberia aceptar un catalogo vacio', () => {
-    httpMock.expectOne(`${API}/productos`)
-      .flush([]);
+  it('deberia aceptar un catalogo vacio y mostrar el estado vacio', () => {
+    responderCatalogo([]);
 
     expect(component.products()).toEqual([]);
     expect(component.loading()).toBe(false);
+    expect(fixture.nativeElement.querySelector('.product-grid .empty-state')).toBeTruthy();
+    expect(fixture.nativeElement.textContent).toContain('El catálogo está vacío');
+    expect(fixture.nativeElement.textContent)
+      .toContain('Cuando el equipo publique productos, aparecerán aquí.');
   });
 
-  // PRUEBA 6: API no disponible
   it('deberia mostrar productos de demostracion si falla la API', () => {
-    httpMock.expectOne(`${API}/productos`)
-      .flush(null, {
-        status: 500,
-        statusText: 'Server Error'
-      });
+    httpMock.expectOne(`${API}/productos`).flush(null, {
+      status: 500,
+      statusText: 'Server Error'
+    });
+    fixture.detectChanges();
 
     expect(component.apiAvailable()).toBe(false);
     expect(component.loading()).toBe(false);
     expect(component.products().length).toBe(2);
-
     expect(component.products()[0].id).toBe('demo-1');
+    expect(fixture.nativeElement.querySelector('.store-notice')?.textContent)
+      .toContain('Vista de demostración');
+    expect(fixture.nativeElement.querySelectorAll('.product-card').length).toBe(2);
+    expect(fixture.nativeElement.textContent).toContain('KEFEX Starter Pack');
+    expect(fixture.nativeElement.textContent).toContain('Community Pick');
   });
 
-  // PRUEBA 7: Usuario sin sesion
-  it('deberia redirigir al login si no hay sesion', () => {
+  it('deberia mostrar el mensaje de estado cuando existe', () => {
+    responderCatalogo();
+    component.message.set('Producto agregado correctamente.');
+    fixture.detectChanges();
+
+    const status = fixture.nativeElement.querySelector('[role="status"]');
+    expect(status).toBeTruthy();
+    expect(status.textContent).toContain('Producto agregado correctamente.');
+  });
+
+  it('deberia mostrar imagenes y texto alternativo de los productos', () => {
     responderCatalogo();
 
+    const imagen = fixture.nativeElement.querySelector('.product-image') as HTMLImageElement;
+    expect(imagen).toBeTruthy();
+    expect(imagen.getAttribute('src')).toBe('https://example.com/camiseta.jpg');
+    expect(imagen.getAttribute('alt')).toBe('Camiseta KEFEX');
+  });
+
+  it('deberia mostrar el arte alternativo cuando el producto no tiene imagen', () => {
+    responderCatalogo([
+      { _id: '3', nombre: 'Producto sin foto', precio: 1000 }
+    ]);
+
+    expect(fixture.nativeElement.querySelector('.product-image')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.product-orbit')?.textContent).toContain('K');
+  });
+
+  it('deberia limpiar la imagen fallida y mostrar el arte alternativo', () => {
+    responderCatalogo([
+      {
+        _id: '4',
+        nombre: 'Producto con imagen rota',
+        imagen: 'https://example.com/rota.jpg',
+        image: 'https://example.com/rota.jpg'
+      }
+    ]);
+
+    const imagen = fixture.nativeElement.querySelector('.product-image') as HTMLImageElement;
+    imagen.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+
+    expect(component.products()[0].imagen).toBe('');
+    expect(component.products()[0].image).toBe('');
+    expect(fixture.nativeElement.querySelector('.product-image')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.product-orbit')).toBeTruthy();
+  });
+
+  it('deberia mostrar el precio por confirmar cuando el precio es cero', () => {
+    responderCatalogo([
+      { _id: '5', nombre: 'Producto sin precio', precio: 0 }
+    ]);
+
+    expect(fixture.nativeElement.querySelector('.product-buy strong')?.textContent)
+      .toContain('Precio por confirmar');
+  });
+
+  it('deberia mostrar el precio formateado en pesos colombianos', () => {
+    responderCatalogo([productos[0]]);
+
+    const precio = fixture.nativeElement.querySelector('.product-buy strong')?.textContent ?? '';
+    expect(precio.replace(/\D/g, '')).toContain('50000');
+  });
+
+  it('deberia redirigir al login si no hay sesion', () => {
+    responderCatalogo();
     authMock.isAuthenticated.mockReturnValue(false);
 
-    component.addToCart(productos[0]);
+    obtenerBotonAgregar().click();
+    fixture.detectChanges();
 
     expect(router.navigate).toHaveBeenCalledWith(
       ['/login'],
       { queryParams: { returnUrl: '/tienda' } }
     );
-
-    expect(component.message())
+    expect(component.message()).toContain('Inicia sesión');
+    expect(fixture.nativeElement.querySelector('[role="status"]')?.textContent)
       .toContain('Inicia sesión');
-
     httpMock.expectNone(`${API}/carrito/items`);
   });
 
-  // PRUEBA 8: Agregar producto al carrito
-  it('deberia agregar un producto al carrito mediante POST', () => {
+  it('deberia agregar un producto al carrito mediante POST desde el boton', () => {
     responderCatalogo();
 
-    component.addToCart(productos[0]);
-
+    obtenerBotonAgregar().click();
     const req = httpMock.expectOne(`${API}/carrito/items`);
 
     expect(req.request.method).toBe('POST');
-
-    expect(req.request.body).toEqual({
-      productoId: '1',
-      cantidad: 1
-    });
+    expect(req.request.body).toEqual({ productoId: '1', cantidad: 1 });
 
     req.flush({ mensaje: 'Producto agregado' });
+    fixture.detectChanges();
 
-    expect(component.message())
-      .toBe('Camiseta KEFEX se añadió al carrito.');
+    expect(component.message()).toBe('Camiseta KEFEX se añadió al carrito.');
+    expect(fixture.nativeElement.querySelector('[role="status"]')?.textContent)
+      .toContain('Camiseta KEFEX se añadió al carrito.');
   });
 
-  // PRUEBA 9: Producto de demostracion
   it('deberia bloquear productos de demostracion', () => {
     responderCatalogo();
 
-    component.addToCart({
-      id: 'demo-1',
-      name: 'Producto demo'
-    });
+    component.addToCart({ id: 'demo-1', name: 'Producto demo' });
+    fixture.detectChanges();
 
     httpMock.expectNone(`${API}/carrito/items`);
-
-    expect(component.message())
+    expect(component.message()).toContain('demostración');
+    expect(fixture.nativeElement.querySelector('[role="status"]')?.textContent)
       .toContain('demostración');
   });
 
-  // PRUEBA 10: Catalogo no disponible
   it('no deberia agregar productos cuando la API esta caida', () => {
-    httpMock.expectOne(`${API}/productos`)
-      .flush(null, {
-        status: 503,
-        statusText: 'Service Unavailable'
-      });
+    httpMock.expectOne(`${API}/productos`).flush(null, {
+      status: 503,
+      statusText: 'Service Unavailable'
+    });
+    fixture.detectChanges();
 
     component.addToCart(component.products()[0]);
+    fixture.detectChanges();
 
     httpMock.expectNone(`${API}/carrito/items`);
-
-    expect(component.message())
+    expect(component.message()).toContain('El catálogo real aún no está disponible');
+    expect(fixture.nativeElement.querySelector('[role="status"]')?.textContent)
       .toContain('El catálogo real aún no está disponible');
   });
 
-  // PRUEBA 11: Error al agregar producto
   it('deberia mostrar errores al agregar al carrito', () => {
     responderCatalogo();
 
     component.addToCart(productos[0]);
-
-    httpMock.expectOne(`${API}/carrito/items`)
-      .flush(
-        { mensaje: 'Stock insuficiente' },
-        { status: 400, statusText: 'Bad Request' }
-      );
+    httpMock.expectOne(`${API}/carrito/items`).flush(
+      { mensaje: 'Stock insuficiente' },
+      { status: 400, statusText: 'Bad Request' }
+    );
+    fixture.detectChanges();
 
     expect(component.message()).toBe('Stock insuficiente');
+    expect(fixture.nativeElement.querySelector('[role="status"]')?.textContent)
+      .toContain('Stock insuficiente');
   });
 
-  // PRUEBA 12: Normalizar nombre
   it('deberia aceptar nombres en ingles y espanol', () => {
     responderCatalogo();
 
-    expect(component.name(productos[0]))
-      .toBe('Camiseta KEFEX');
-
-    expect(component.name(productos[1]))
-      .toBe('Teclado Gamer');
-
-    expect(component.name({}))
-      .toBe('Producto KEFEX');
+    expect(component.name(productos[0])).toBe('Camiseta KEFEX');
+    expect(component.name(productos[1])).toBe('Teclado Gamer');
+    expect(component.name({})).toBe('Producto KEFEX');
   });
 
-  // PRUEBA 13: Normalizar descripcion
   it('deberia obtener la descripcion del producto', () => {
     responderCatalogo();
 
-    expect(component.description(productos[0]))
-      .toBe('Camiseta de prueba');
-
-    expect(component.description(productos[1]))
-      .toBe('Teclado mecanico');
-
-    expect(component.description({}))
-      .toBe('Descubre los detalles de este producto.');
+    expect(component.description(productos[0])).toBe('Camiseta de prueba');
+    expect(component.description(productos[1])).toBe('Teclado mecanico');
+    expect(component.description({})).toBe('Descubre los detalles de este producto.');
   });
 
-  // PRUEBA 14: Normalizar precio
   it('deberia obtener correctamente el precio', () => {
     responderCatalogo();
 
@@ -258,30 +323,23 @@ describe('TiendaComponent', () => {
     expect(component.price({})).toBe(0);
   });
 
-  // PRUEBA 15: Imagen externa
   it('deberia conservar una URL absoluta de imagen', () => {
     responderCatalogo();
-
     const url = 'https://example.com/producto.jpg';
 
     expect(component.imageUrl({ imagen: url })).toBe(url);
   });
 
-  // PRUEBA 16: Imagen relativa
   it('deberia construir la URL de una imagen relativa', () => {
     responderCatalogo();
-
     const base = API.replace(/\/api\/?$/, '');
 
-    expect(component.imageUrl({
-      imagen: '/uploads/producto.jpg'
-    })).toBe(`${base}/uploads/producto.jpg`);
+    expect(component.imageUrl({ imagen: '/uploads/producto.jpg' }))
+      .toBe(`${base}/uploads/producto.jpg`);
   });
 
-  // PRUEBA 17: Producto sin imagen
   it('deberia retornar una cadena vacia si no hay imagen', () => {
     responderCatalogo();
-
     expect(component.imageUrl({})).toBe('');
   });
 });
